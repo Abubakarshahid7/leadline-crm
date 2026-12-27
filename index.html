@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leadline · Sales pipeline</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;width:min(1180px,92%);font:16px/1.5 system-ui;color:#22272a;background:#f5f5f1}
+header,.row,form{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:space-between}
+header{padding:24px 0;font-size:23px;font-weight:750;letter-spacing:-1px;color:#13483d}
+small,label{font:600 12px/1.6 system-ui;letter-spacing:.06em;text-transform:uppercase}
+section{background:#13483d;color:white;margin-bottom:24px;border-radius:22px;padding:clamp(20px,4vw,48px);position:relative;overflow:hidden;isolation:isolate}
+section:after{content:'';position:absolute;right:-75px;top:-100px;width:380px;height:380px;border-radius:50%;background:repeating-radial-gradient(circle,transparent 0 10px,#c4fa86 11px 12px);opacity:.26;z-index:-1}
+h1{font-size:clamp(34px,5vw,64px);letter-spacing:-.06em;margin:0 0 12px;line-height:1.1}
+h2{letter-spacing:-.04em;font-size:24px;margin:6px 0 16px}
+section b{color:#c4fa86;font-size:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}
+article,form,aside{background:white;border:1px solid #dedfda;border-radius:16px;padding:20px;overflow-wrap:anywhere;min-width:0}
+form,aside{margin:18px 0}
+form{align-items:end}
+label{display:grid;gap:5px;flex:1;min-width:min(145px,100%)}
+input,select,button{background:white;color:#13483d;border:1px solid #c6cbc8;border-radius:9px;font:500 15px system-ui;padding:11px;min-width:0;max-width:100%}
+button{background:#13483d;border-color:transparent;color:white;font-weight:650;cursor:pointer;padding-inline:18px}
+button:hover{opacity:.85}
+button:disabled{opacity:.45;cursor:default}
+.line{border-top:1px solid #e6e6e1;padding:14px 0}
+.line b{display:block}
+output{color:#13483d;font-weight:650;display:block;margin-bottom:10px}
+footer{padding:24px 0;color:#626667;font-size:13px}
+figure{margin:0 0 16px;text-align:center;border-radius:10px;padding:20px}
+figure b{display:inline-block;background:#fff8e6;color:#13483d;width:100px;padding:20px 0;border-block:5px double;font:24px Georgia;box-shadow:8px 10px 16px #0002}
+</style>
+<header>◩ Leadline <small>Local workspace / Demo</small></header>
+<output role="status"></output><main>Loading…</main>
+<footer>Leadline · Portfolio edition by Abubakar Shahid · Use sample data only</footer>
+<script>
+const main=document.querySelector('main')
+const notice=document.querySelector('output')
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const money=n=>'Rs '+n.toLocaleString('en-US')
+let state,busy=false
+async function sync(body){
+  if(busy)return
+  busy=true
+  main.inert=true
+  try{
+    const response=await fetch('/api',body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})
+    const result=await response.json()
+    if(!response.ok)throw Error(result.error)
+    state=result
+    notice.textContent=body?'Saved successfully.':''
+    draw()
+    return true
+  }catch(error){
+    notice.textContent=error.message
+    window.scrollTo(0,0)
+  }finally{busy=false;main.inert=false}
+}
+const stages=['Enquiry','Proposal','Won','Lost']
+function draw(){
+  const total=rows=>money(rows.reduce((a,d)=>a+d.amount,0))
+  const deals=state.deals
+  main.innerHTML=`<section><h1>Sales pipeline</h1><b>${total(deals.filter(d=>stages.indexOf(d.stage)<2))} open</b> &nbsp; / &nbsp; ${total(deals.filter(d=>d.stage==='Won'))} won</section>
+  <form><label>Company<input name="company" maxlength="60" required></label>
+  <label>Account owner<input name="owner" maxlength="60" required></label>
+  <label>Value in PKR<input type="number" name="amount" min="1" max="999999999" required></label><button>+ Add deal</button></form>
+  <div class="grid">${stages.map(stage=>{
+    const list=deals.filter(d=>d.stage===stage)
+    return `<article><small>${stage} · ${list.length}</small><h2>${total(list)}</h2>
+    ${list.map(d=>`<div class="line"><b>${esc(d.company)}</b>${money(d.amount)}<p>Owner · ${esc(d.owner)}</p>
+    <select aria-label="Stage for deal ${d.id}" data-id="${d.id}">${stages.map(s=>`<option ${s===stage?'selected':''}>${s}</option>`).join('')}</select></div>`).join('')||'No deals'}</article>`
+  }).join('')}</div>
+  <aside><h2>Recent activity</h2>${state.history.map(h=>`<div class="line row">${esc(h.company)} → ${h.stage}<small>${h.created} UTC</small></div>`).join('')||'Add a deal or change a stage to start the timeline.'}</aside>`
+}
+main.onsubmit=e=>{
+  e.preventDefault()
+  const data=Object.fromEntries(new FormData(e.target))
+  sync({...data,amount:Number(data.amount),action:'create'})
+}
+main.onchange=async e=>{
+  if(e.target.dataset.id && !await sync({action:'move',id:Number(e.target.dataset.id),stage:e.target.value})) draw()
+}
+sync()
+</script>
+</html>
